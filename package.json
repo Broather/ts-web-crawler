@@ -4,14 +4,19 @@
   "description": "guided boot.dev project about crawling interally linked sites in a site",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run",
     "start": "tsx ./src/index.ts"
   },
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@types/jsdom": "^28.0.0",
     "@types/node": "^25.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  },
+  "dependencies": {
+    "jsdom": "^28.1.0"
   }
 }
