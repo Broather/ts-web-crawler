@@ -1,0 +1,17 @@
+{
+  "name": "ts-web-crawler",
+  "version": "1.0.0",
+  "description": "guided boot.dev project about crawling interally linked sites in a site",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "tsx ./src/index.ts"
+  },
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^25.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
