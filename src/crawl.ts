@@ -1,5 +1,7 @@
 import { URL } from 'node:url'
 import { JSDOM } from 'jsdom';
+import pLimit, { LimitFunction } from 'p-limit';
+import { log } from 'node:console';
 
 export function noramlizeURL(inputURL: string) {
     const myURL = new URL(inputURL)
@@ -82,25 +84,77 @@ export function extractPageData(html: string, pageURL: string): ExtractedPageDat
     return result
 }
 
-export async function getHTML(url: string) {
-    const response = await fetch(url, { headers: { "User-Agent": "BootCrawler/1.0" } });
-    if (!response.ok) {
-        console.error("ERROR: response status: ", response.status);
-        return
-    }
-    const contentType = response.headers.get("content-type");
+export class ConcurentCrawler {
+    baseURL: string
+    pages: Record<string, number>
+    limit: LimitFunction
 
-    if (!contentType || !contentType.includes("text/html")) {
-        console.error("ERROR: response content type:", response.headers.get("content-type"))
-        return
+    constructor(baseURL: string, maxConcurrency: number = 1) {
+        this.baseURL = baseURL
+        this.pages = {}
+        this.limit = pLimit(maxConcurrency)
     }
-    try {
-        const html_response = await response.text()
-        const dom = new JSDOM(html_response)
-        const doc = dom.window.document
 
-        return doc.querySelector("body")?.outerHTML
-    } catch (err) {
-        console.error("ERROR: failed to parse HTML: ", err);
+    private addPageVisit(normalizedURL: string): boolean {
+        // return true if first time page visit
+        if (normalizedURL in this.pages) {
+            this.pages[normalizedURL] += 1
+            return false
+        }
+        this.pages[normalizedURL] = 1
+        return true
     }
+
+    private async getHTML(currentURL: string): Promise<string> {
+        return await this.limit(async () => {
+            let response
+            try {
+                response = await fetch(currentURL, { headers: { "User-Agent": "BootCrawler/1.0" } });
+            } catch (err) {
+                throw new Error(`Got Network error: ${(err as Error).message}`);
+            }
+
+            if (!response.ok) {
+                throw new Error(`ERROR: response not ok: ${response.status} ${response.statusText}`);
+            }
+
+            const contentType = response.headers.get("content-type");
+            if (!contentType || !contentType.includes("text/html")) {
+                throw new Error(`ERROR: got non-HTML response: ${contentType}`)
+            }
+            return response.text();
+        });
+    }
+
+    private async crawlPage(currentURL: string): Promise<void> {
+        const baseURLObj = new URL(this.baseURL)
+        const currentURLObj = new URL(currentURL)
+
+        const firstTimeVisit = this.addPageVisit(noramlizeURL(currentURL))
+        const sameDomain = baseURLObj.hostname == currentURLObj.hostname
+        if (!firstTimeVisit || !sameDomain) {
+            return
+        }
+
+        console.log(`crawling ${currentURL}...`)
+        let html = ''
+        try {
+            html = await this.getHTML(currentURL)
+        } catch (error) {
+            console.log((error as Error).message);
+        }
+
+        const nextURLs = getURLsFromHTML(html, this.baseURL)
+        const crawlPromises = nextURLs.map(nextURL => this.crawlPage(nextURL))
+
+        await Promise.all(crawlPromises)
+    }
+    async crawl() {
+        await this.crawlPage(this.baseURL)
+        return this.pages
+    }
+}
+export async function crawlSiteAsync(baseURL: string, maxConcurrency: number = 5) {
+    const crawler = new ConcurentCrawler(baseURL, maxConcurrency);
+    return crawler.crawl()
 }
